@@ -170,6 +170,16 @@
   if (window.__PHALANX_LIVE__) {
     renderRecordLive(window.__PHALANX_LIVE__);
   }
+
+  function syncRecordNow() {
+    fetch("/api/live", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && renderRecordLive(d))
+      .catch(() => {});
+  }
+
+  syncRecordNow();
+  setInterval(syncRecordNow, 2500);
 })();
 </script>
 {% endblock %}
