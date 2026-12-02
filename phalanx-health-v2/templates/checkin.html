@@ -135,28 +135,40 @@
 
   function updateBoard(data) {
     if (!data) return;
-    const queue = (data.admin && data.admin.active_tickets) || data.queue || [];
-    const emList = queue.filter((t) => String(t.priority || "").toLowerCase() === "emergency");
-    const rtList = queue.filter((t) => String(t.priority || "").toLowerCase() !== "emergency");
+    const board = data.board || {};
+    const queue = Array.isArray(data.queue)
+      ? data.queue
+      : ((data.admin && data.admin.active_tickets) || []);
 
-    const emCount = data.emergency_count ?? emList.length;
-    const rtCount = data.routine_count ?? rtList.length;
+    const emList = queue.filter(
+      (t) => String(t.kind ?? t.priority ?? "").toLowerCase() === "emergency"
+    );
+    const rtList = queue.filter(
+      (t) => String(t.kind ?? t.priority ?? "").toLowerCase() !== "emergency"
+    );
+
+    const emCount = board.e_count ?? data.emergency_count ?? emList.length;
+    const rtCount = board.r_count ?? data.routine_count ?? rtList.length;
 
     if (emCountEl) emCountEl.textContent = emCount;
     if (rtCountEl) rtCountEl.textContent = rtCount;
 
     if (emSubEl) {
       const calledEm = emList.find((t) => String(t.status || "").toLowerCase() === "called");
-      emSubEl.textContent = calledEm
-        ? `Now serving ${calledEm.ticket_no || calledEm.code || "Emergency"}`
-        : (emCount > 0 ? `${emCount} waiting in emergency` : "No emergency being served");
+      emSubEl.textContent = board.e_line
+        ? board.e_line
+        : (calledEm
+            ? `Now serving ${calledEm.ticket || calledEm.ticket_no || calledEm.code || "Emergency"}`
+            : (emCount > 0 ? `${emCount} waiting in emergency` : "No emergency being served"));
     }
 
     if (rtSubEl) {
       const calledRt = rtList.find((t) => String(t.status || "").toLowerCase() === "called");
-      rtSubEl.textContent = calledRt
-        ? `Now serving ${calledRt.ticket_no || calledRt.code || "Routine"}`
-        : (rtCount > 0 ? `${rtCount} waiting in routine` : "No one waiting");
+      rtSubEl.textContent = board.r_line
+        ? board.r_line
+        : (calledRt
+            ? `Now serving ${calledRt.ticket || calledRt.ticket_no || calledRt.code || "Routine"}`
+            : (rtCount > 0 ? `${rtCount} waiting in routine` : "No one waiting"));
     }
 
     if (waitEl) {
