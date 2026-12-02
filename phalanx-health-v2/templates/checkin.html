@@ -5,28 +5,46 @@
 <section class="hero">
   <div><h1><span>Good day</span>, {{ greeting }}</h1>
   <p>Describe how you feel and join the queue. Emergencies are always called first, and your details stay confidential.</p></div>
-  <div class="wait">{{ i.pulse() }}~{{ est }} min wait</div>
+  <div class="wait" id="live-wait">{{ i.pulse() }}~{{ est }} min wait</div>
 </section>
-{% if st %}
-<section class="card ticket" data-stage="{{ st.stage }}" data-ahead="{{ st.ahead }}">
-  <div class="ticket-top"><div><span class="cap">Your ticket</span><div class="ticket-no">{{ st.t|tno }}</div></div>
-    <form method="post" action="{{ url_for('leave') }}" class="leave"><span class="muted small">Changed your mind?</span>
-      <button class="out red" type="submit">{{ i.trash() }} <span>Leave queue</span></button></form></div>
+
+<section class="card ticket" id="live-ticket-card"
+         data-stage="{{ st.stage if st else 0 }}"
+         data-ahead="{{ st.ahead if st else 0 }}"
+         style="{{ '' if st else 'display:none;' }}">
+  <div class="ticket-top">
+    <div>
+      <span class="cap">Your ticket</span>
+      <div class="ticket-no" id="live-ticket-no">{{ st.t|tno if st else '' }}</div>
+    </div>
+    <form method="post" action="{{ url_for('leave') }}" class="leave">
+      <span class="muted small">Changed your mind?</span>
+      <button class="out red" type="submit">{{ i.trash() }} <span>Leave queue</span></button>
+    </form>
+  </div>
   <div class="steps">
     <div class="step done"><b>✓</b>Checked in</div>
-    <div class="step {{ 'now' if st.stage == 2 else 'done' }}"><b>{{ '✓' if st.stage > 2 else 2 }}</b>Waiting · {{ st.ahead }} ahead</div>
-    <div class="step {{ 'now' if st.stage == 3 }}"><b>3</b>Called</div>
-    <div class="step"><b>4</b>Seen</div>
+    <div class="step {{ 'now' if st and st.stage == 2 else 'done' }}" id="step-waiting">
+      <b>{{ '✓' if st and st.stage > 2 else 2 }}</b><span id="step-waiting-text">Waiting · {{ st.ahead if st else 0 }} ahead</span>
+    </div>
+    <div class="step {{ 'now' if st and st.stage == 3 else '' }}" id="step-called"><b>3</b>Called</div>
+    <div class="step {{ 'now' if st and st.stage >= 4 else '' }}" id="step-seen"><b>4</b>Seen</div>
   </div>
-  <div class="progress"><i style="width:{{ {2:40, 3:70}[st.stage] }}%"></i></div>
+  <div class="progress"><i id="live-progress" style="width:{{ {1:20, 2:40, 3:70, 4:100}.get(st.stage, 0) if st else 0 }}%"></i></div>
 </section>
-{% endif %}
+
 <div class="grid3">
-  <form class="card" method="post">
+  <form class="card" method="post" id="checkin-form">
     <h2>Clinic check-in</h2>
     <label class="lbl" for="complaint">Symptoms / medical complaint</label>
     <textarea id="complaint" name="complaint" placeholder="Describe symptoms (e.g. severe chest pain, dizziness, mild cough)" required></textarea>
-    <div class="quick">Quick picks <button type="button">Fever</button><button type="button">Headache</button><button type="button">Cough</button><button type="button">Injury</button></div>
+    <div class="quick">
+      Quick picks
+      <button type="button" data-pick="Fever">Fever</button>
+      <button type="button" data-pick="Headache">Headache</button>
+      <button type="button" data-pick="Cough">Cough</button>
+      <button type="button" data-pick="Injury">Injury</button>
+    </div>
     <div class="muted small" style="margin-bottom:12px">Words like chest pain suggest Emergency.</div>
     <div class="lbl">Urgency level</div>
     <label class="opt"><input type="radio" name="urgency" value="routine" checked><span><b>Routine</b><small>Check or consultation</small></span></label>
@@ -35,4 +53,89 @@
   </form>
   {% include "_boardcard.html" %}
 </div>
+
+<script>
+(() => {
+  const complaintEl = document.getElementById("complaint");
+  document.querySelectorAll(".quick button[type='button']").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const val = btn.dataset.pick || btn.textContent.trim();
+      if (!complaintEl) return;
+      complaintEl.value = complaintEl.value.trim()
+        ? `${complaintEl.value.trim()}, ${val}`
+        : val;
+      complaintEl.focus();
+    });
+  });
+
+  const pulseSvg = `{{ i.pulse()|tojson }}`;
+  const waitEl = document.getElementById("live-wait");
+  const ticketCard = document.getElementById("live-ticket-card");
+  const ticketNoEl = document.getElementById("live-ticket-no");
+  const stepWaiting = document.getElementById("step-waiting");
+  const stepWaitingText = document.getElementById("step-waiting-text");
+  const stepCalled = document.getElementById("step-called");
+  const stepSeen = document.getElementById("step-seen");
+  const progressEl = document.getElementById("live-progress");
+
+  const stageWidths = { 0: 0, 1: 20, 2: 40, 3: 70, 4: 100 };
+
+  function renderLive(data) {
+    if (!data) return;
+    const ms = data.my_status || { ticket: null, stage: 0, ahead: 0, eta_min: 0 };
+    const totalQueueEta = (data.queue ? data.queue.length : 0) * 5;
+    const eta = ms.ticket ? ms.eta_min : totalQueueEta;
+
+    if (waitEl) {
+      waitEl.innerHTML = `${pulseSvg}~${eta} min wait`;
+    }
+
+    if (!ticketCard) return;
+
+    if (!ms.ticket || ms.stage === 0) {
+      ticketCard.style.display = "none";
+      ticketCard.dataset.stage = "0";
+      ticketCard.dataset.ahead = "0";
+      return;
+    }
+
+    ticketCard.style.display = "";
+    ticketCard.dataset.stage = String(ms.stage);
+    ticketCard.dataset.ahead = String(ms.ahead);
+
+    if (ticketNoEl) {
+      ticketNoEl.textContent = ms.ticket;
+    }
+
+    if (stepWaiting && stepWaitingText) {
+      const badge = stepWaiting.querySelector("b");
+      if (ms.stage > 2) {
+        stepWaiting.className = "step done";
+        if (badge) badge.textContent = "✓";
+      } else {
+        stepWaiting.className = ms.stage === 2 ? "step now" : "step done";
+        if (badge) badge.textContent = "2";
+      }
+      stepWaitingText.textContent = `Waiting · ${ms.ahead} ahead`;
+    }
+
+    if (stepCalled) {
+      stepCalled.className = ms.stage === 3 ? "step now" : (ms.stage > 3 ? "step done" : "step");
+    }
+
+    if (stepSeen) {
+      stepSeen.className = ms.stage >= 4 ? "step now" : "step";
+    }
+
+    if (progressEl) {
+      progressEl.style.width = `${stageWidths[ms.stage] ?? 40}%`;
+    }
+  }
+
+  document.addEventListener("phalanx:live", (e) => renderLive(e.detail));
+  if (window.__PHALANX_LIVE__) {
+    renderLive(window.__PHALANX_LIVE__);
+  }
+})();
+</script>
 {% endblock %}
