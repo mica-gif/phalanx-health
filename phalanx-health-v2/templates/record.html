@@ -8,21 +8,33 @@
   <div class="suggest" id="record-suggest-box" style="{{ '' if t else 'display:none;' }}">
     <b id="record-suggest-title">Suggested priority: {{ 'Emergency' if kw else 'Routine' }}</b>
     <small id="record-suggest-sub">{% if kw %}Keyword found: “{{ kw }}”. Staff confirms.{% else %}No emergency keyword found. Staff confirms.{% endif %}</small>
-    <form id="record-accept-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='accept' if kw else 'override') if t else '#' }}"><button class="out">Accept</button></form>
-    <form id="record-override-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='override' if kw else 'accept') if t else '#' }}"><button class="out">Override</button></form>
+    <form id="record-accept-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='accept' if kw else 'override') if t else '#' }}"><button class="out" type="submit">Accept</button></form>
+    <form id="record-override-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='override' if kw else 'accept') if t else '#' }}"><button class="out" type="submit">Override</button></form>
   </div>
 </section>
 
 <section class="card"><span class="cap" style="color:var(--ink)">Queue controls</span>
-  <div class="qc" id="record-qc-active" style="{{ '' if t else 'display:none;' }}">
-    <form id="qc-call-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='call') if t else '#' }}"><button class="out fill" type="submit">Call</button></form>
-    <form id="qc-hold-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='hold') if t else '#' }}"><button class="out" type="submit">Hold</button></form>
-    <form id="qc-skip-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='skip') if t else '#' }}"><button class="out" type="submit">Skip</button></form>
-    <form id="qc-recall-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='recall') if t else '#' }}"><button class="out" type="submit">Recall</button></form>
-    <form id="qc-transfer-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='transfer') if t else '#' }}"><button class="out" type="submit">Transfer</button></form>
-    <form id="qc-noshow-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='noshow') if t else '#' }}"><button class="out red" type="submit">Mark no-show · <span id="noshow-timer">02:00</span></button></form>
+  <div class="qc" id="record-qc-active">
+    <form id="qc-call-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='call') if t else '#' }}">
+      <button class="out fill" type="submit" {% if not t %}disabled{% endif %}>Call</button>
+    </form>
+    <form id="qc-hold-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='hold') if t else '#' }}">
+      <button class="out" type="submit" {% if not t %}disabled{% endif %}>Hold</button>
+    </form>
+    <form id="qc-skip-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='skip') if t else '#' }}">
+      <button class="out" type="submit" {% if not t %}disabled{% endif %}>Skip</button>
+    </form>
+    <form id="qc-recall-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='recall') if t else '#' }}">
+      <button class="out" type="submit" {% if not t %}disabled{% endif %}>Recall</button>
+    </form>
+    <form id="qc-transfer-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='transfer') if t else '#' }}">
+      <button class="out" type="submit" {% if not t %}disabled{% endif %}>Transfer</button>
+    </form>
+    <form id="qc-noshow-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='noshow') if t else '#' }}">
+      <button class="out red" type="submit" {% if not t %}disabled{% endif %}>Mark no-show · <span id="noshow-timer">02:00</span></button>
+    </form>
   </div>
-  <div class="muted small" id="record-qc-note" style="{{ 'display:none;' if t else '' }}">
+  <div class="muted small" id="record-qc-note" style="margin-top:8px;{% if t %}display:none;{% endif %}">
     This student has no active ticket in the queue.
   </div>
 </section>
@@ -112,6 +124,11 @@
       .replace(/"/g, "&quot;");
   }
 
+  function setDisabled(flag) {
+    if (!qcActive) return;
+    qcActive.querySelectorAll("button").forEach((b) => { b.disabled = flag; });
+  }
+
   function renderRecordLive(data) {
     if (!data) return;
     const activeList = (data.admin && data.admin.active_tickets) || data.queue || [];
@@ -123,7 +140,7 @@
         remainingSec = 120;
         if (timerEl) timerEl.textContent = formatTimer(remainingSec);
       }
-      if (qcActive) qcActive.style.display = "";
+      setDisabled(false);
       if (qcNote) qcNote.style.display = "none";
 
       Object.entries(actionForms).forEach(([act, form]) => {
@@ -148,7 +165,7 @@
       }
     } else {
       activeTicketId = null;
-      if (qcActive) qcActive.style.display = "none";
+      setDisabled(true);
       if (qcNote) qcNote.style.display = "";
       if (suggestBox) suggestBox.style.display = "none";
     }
