@@ -1,41 +1,182 @@
+{% extends "base.html" %}
+{% block title %}Check-in · Phalanx Health{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <h1><span>Welcome</span>, {{ user.name.split(' ')[0] if user else 'Student' }}</h1>
+    <p>Describe how you feel and join the queue. Emergencies are always called first, and your details stay confidential.</p>
+  </div>
+  <div class="stat-pill" style="text-align:right">
+    <strong id="checkin-est-wait" style="font-size:1.5rem">~0 min wait</strong>
+  </div>
+</section>
+
+<div class="grid2">
+  <form class="card clinic-checkin" method="post" action="{{ url_for('checkin') if 'checkin' in view_functions|default({}) else '/checkin' }}">
+    <h2>Clinic Check-in</h2>
+
+    <label class="lbl" for="complaint">Symptoms / medical complaint</label>
+    <textarea
+      id="complaint"
+      name="complaint"
+      class="notes"
+      rows="4"
+      placeholder="Describe your symptoms..."
+      required
+    >{{ complaint or '' }}</textarea>
+
+    <div class="quick-picks" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 6px">
+      <span class="muted small">Quick picks</span>
+      <button type="button" class="out sm" data-quick-pick="Fever">Fever</button>
+      <button type="button" class="out sm" data-quick-pick="Headache">Headache</button>
+      <button type="button" class="out sm" data-quick-pick="Cough">Cough</button>
+      <button type="button" class="out sm" data-quick-pick="Injury">Injury</button>
+    </div>
+    <p class="muted small" style="margin:4px 0 14px">Words like chest pain suggest Emergency.</p>
+
+    <label class="lbl">Urgency level</label>
+    <div style="display:flex;flex-direction:column;gap:10px;margin:8px 0 18px">
+      <label class="card" style="padding:12px 14px;margin:0;cursor:pointer;display:flex;align-items:flex-start;gap:10px">
+        <input type="radio" name="priority" value="routine" checked style="width:auto;margin-top:3px">
+        <div>
+          <b>Routine</b>
+          <div class="muted small">Check or consultation</div>
+        </div>
+      </label>
+
+      <label class="card" style="padding:12px 14px;margin:0;cursor:pointer;display:flex;align-items:flex-start;gap:10px">
+        <input type="radio" name="priority" value="emergency" style="width:auto;margin-top:3px">
+        <div>
+          <b>Emergency</b>
+          <div class="muted small">Severe or urgent</div>
+        </div>
+      </label>
+    </div>
+
+    <button class="btn" type="submit" style="width:100%">Join Medical Queue</button>
+  </form>
+
+  <section class="card">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <h2 style="margin:0">Live Calling Board</h2>
+      <div style="display:flex;gap:6px">
+        <span class="pill green sm">LIVE</span>
+        <span class="pill red sm">CONFIDENTIAL</span>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:14px;margin-bottom:18px">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:12px;background:var(--bg, #faf7f2)">
+        <div>
+          <span class="cap" style="color:var(--red, #b91c1c)">Emergency Priority</span>
+          <div class="muted small" id="board-emergency-sub">No emergency being served</div>
+        </div>
+        <strong id="board-emergency-count" style="font-size:1.75rem">0</strong>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:12px;background:var(--bg, #faf7f2)">
+        <div>
+          <span class="cap">Routine Queue</span>
+          <div class="muted small" id="board-routine-sub">No one waiting</div>
+        </div>
+        <strong id="board-routine-count" style="font-size:1.75rem">0</strong>
+      </div>
+    </div>
+
+    <div class="card" style="padding:12px 14px;margin:0;background:var(--bg, #faf7f2)">
+      <div class="muted small">Clinic hours: Mon–Sat, 8:00 AM – 5:00 PM</div>
+      <div class="muted small">Location: University Health Services, BatStateU Alangilan</div>
+    </div>
+  </section>
+</div>
+
+<script>
 (() => {
-  const textarea =
-    document.querySelector('textarea[name="complaint"]') ||
-    document.querySelector('textarea[name="symptoms"]') ||
-    document.querySelector("#complaint") ||
-    document.querySelector(".clinic-checkin textarea");
+  // 1. Deduplicated Quick Picks handler
+  const textarea = document.getElementById("complaint");
+  const picks = document.querySelectorAll("[data-quick-pick]");
 
-  const picks = document.querySelectorAll(
-    "[data-quick-pick], .quick-pick, .quick-picks button, .quick-picks .chip"
-  );
+  if (textarea && picks.length) {
+    picks.forEach((btn) => {
+      if (btn.dataset.qpBound === "1") return;
+      btn.dataset.qpBound = "1";
 
-  if (!textarea || !picks.length) return;
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        const label = (btn.dataset.quickPick || btn.textContent || "").trim();
+        if (!label) return;
 
-  picks.forEach((btn) => {
-    if (btn.dataset.qpBound === "1") return;
-    btn.dataset.qpBound = "1";
+        const currentItems = textarea.value
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
 
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      const label = (btn.dataset.quickPick || btn.textContent || "").trim();
-      if (!label) return;
+        const exists = currentItems.some(
+          (item) => item.toLowerCase() === label.toLowerCase()
+        );
 
-      const currentItems = textarea.value
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
+        if (!exists) {
+          currentItems.push(label);
+          textarea.value = currentItems.join(", ");
+        }
 
-      const exists = currentItems.some(
-        (item) => item.toLowerCase() === label.toLowerCase()
-      );
-
-      if (!exists) {
-        currentItems.push(label);
-        textarea.value = currentItems.join(", ");
-      }
-
-      textarea.dispatchEvent(new Event("input", { bubbles: true }));
-      textarea.focus();
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        textarea.focus();
+      });
     });
-  });
+  }
+
+  // 2. Live Calling Board synchronization
+  const emCountEl = document.getElementById("board-emergency-count");
+  const emSubEl = document.getElementById("board-emergency-sub");
+  const rtCountEl = document.getElementById("board-routine-count");
+  const rtSubEl = document.getElementById("board-routine-sub");
+  const waitEl = document.getElementById("checkin-est-wait");
+
+  function updateBoard(data) {
+    if (!data) return;
+    const queue = (data.admin && data.admin.active_tickets) || data.queue || [];
+    const emList = queue.filter((t) => String(t.priority || "").toLowerCase() === "emergency");
+    const rtList = queue.filter((t) => String(t.priority || "").toLowerCase() !== "emergency");
+
+    const emCount = data.emergency_count ?? emList.length;
+    const rtCount = data.routine_count ?? rtList.length;
+
+    if (emCountEl) emCountEl.textContent = emCount;
+    if (rtCountEl) rtCountEl.textContent = rtCount;
+
+    if (emSubEl) {
+      const calledEm = emList.find((t) => String(t.status || "").toLowerCase() === "called");
+      emSubEl.textContent = calledEm
+        ? `Now serving ${calledEm.ticket_no || calledEm.code || "Emergency"}`
+        : (emCount > 0 ? `${emCount} waiting in emergency` : "No emergency being served");
+    }
+
+    if (rtSubEl) {
+      const calledRt = rtList.find((t) => String(t.status || "").toLowerCase() === "called");
+      rtSubEl.textContent = calledRt
+        ? `Now serving ${calledRt.ticket_no || calledRt.code || "Routine"}`
+        : (rtCount > 0 ? `${rtCount} waiting in routine` : "No one waiting");
+    }
+
+    if (waitEl) {
+      const mins = data.est_wait ?? ((emCount + rtCount) * 5);
+      waitEl.textContent = `~${mins} min wait`;
+    }
+  }
+
+  document.addEventListener("phalanx:live", (ev) => updateBoard(ev.detail));
+  if (window.__PHALANX_LIVE__) updateBoard(window.__PHALANX_LIVE__);
+
+  function pollBoard() {
+    fetch("/api/live", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && updateBoard(d))
+      .catch(() => {});
+  }
+
+  pollBoard();
+  setInterval(pollBoard, 3000);
 })();
+</script>
+{% endblock %}
