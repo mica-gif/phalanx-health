@@ -427,7 +427,8 @@ def checkin():
     u = current_user()
     if request.method == "POST":
         text = request.form.get("complaint", "").strip()
-        kind = "emergency" if request.form.get("urgency") == "emergency" else "routine"
+        raw_prio = (request.form.get("priority") or request.form.get("urgency") or "routine").strip().lower()
+        kind = "emergency" if raw_prio in ("emergency", "urgent", "high", "1", "true") else "routine"
         if not text:
             flash("Describe your symptoms before joining the queue.", "err")
         elif active_ticket(u["id"]):
@@ -910,46 +911,5 @@ def export_csv():
     )
 
 
-# -------------------------------------------------------------- benchmark
-@app.route("/benchmark", methods=["POST"])
-@login_required(STAFF)
-def benchmark():
-    """Compare three ways to run a two-priority queue (CpE 411)."""
-    n = 2000
-    items = [(random.random() < 0.2, i) for i in range(n)]  # (is_emergency, id)
-
-    def run_list():
-        q = []
-        for e, i in items:
-            q.append((0 if e else 1, i))
-        while q:
-            q.remove(min(q))  # O(n) scan every time
-
-    def run_deques():
-        em, ro = deque(), deque()
-        for e, i in items:
-            (em if e else ro).append(i)
-        while em or ro:
-            (em or ro).popleft()
-
-    def run_heap():
-        h = []
-        for e, i in items:
-            heapq.heappush(h, (0 if e else 1, i))
-        while h:
-            heapq.heappop(h)
-
-    res = []
-    for name, big_o, fn in [
-        ("Unsorted list + min()", "O(n) per call", run_list),
-        ("Two FIFO deques", "O(1) per call", run_deques),
-        ("Binary heap (heapq)", "O(log n) per call", run_heap),
-    ]:
-        t0 = time.perf_counter()
-        fn()
-        res.append(dict(name=name, big_o=big_o, ms=round((time.perf_counter() - t0) * 1000, 2)))
-    return jsonify(n=n, results=res)
-
-
 if __name__ == "__main__":
-    app.run(debug=True, threaded=True)
+    app.run(debug=True)
