@@ -1,5 +1,6 @@
 """Phalanx Health - clinic queue system (CpE 411 Data Structures and Algorithms)."""
 import csv
+import hashlib
 import heapq
 import io
 import os
@@ -314,6 +315,20 @@ def board_partial():
 def api_status():
     st = my_status(current_user()["id"])
     return jsonify(stage=st["stage"] if st else 0, ahead=st["ahead"] if st else 0)
+
+
+@app.route("/api/version")
+@login_required()
+def api_version():
+    """Tiny fingerprint of the queue state. Pages poll this and reload when it changes."""
+    d = db()
+    rows = d.execute("SELECT kind,status,removed,COUNT(*),MAX(id),MAX(created),MAX(called_at) "
+                     "FROM tickets GROUP BY kind,status,removed").fetchall()
+    extra = (d.execute("SELECT COALESCE(MAX(id),0) FROM log").fetchone()[0],
+             d.execute("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL").fetchone()[0],
+             d.execute("SELECT COUNT(*) FROM visits").fetchone()[0])
+    token = repr([tuple(r) for r in rows]) + repr(extra)
+    return jsonify(v=hashlib.md5(token.encode()).hexdigest())
 
 
 @app.route("/history")
