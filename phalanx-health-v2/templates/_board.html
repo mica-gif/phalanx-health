@@ -1,5 +1,39 @@
 {% import "_icons.html" as i %}
-<div class="brow"><span class="ico r">{{ i.flame() }}</span>
-  <div class="t"><span class="cap" style="color:var(--red)">Emergency priority</span>{{ board.e_line }}</div><span class="n">{{ board.e_count }}</span></div>
-<div class="brow"><span class="ico b">{{ i.clock() }}</span>
-  <div class="t"><span class="cap" style="color:var(--blue)">Routine queue</span>{{ board.r_line }}</div><span class="n">{{ board.r_count }}</span></div>
+<div class="brow" id="brow-emergency">
+  <span class="ico r">{{ i.flame() }}</span>
+  <div class="t">
+    <span class="cap" style="color:var(--red)">Emergency priority</span>
+    <span id="board-e-line">{{ board.e_line }}</span>
+  </div>
+  <span class="n" id="board-e-count">{{ board.e_count }}</span>
+</div>
+<div class="brow" id="brow-routine">
+  <span class="ico b">{{ i.clock() }}</span>
+  <div class="t">
+    <span class="cap" style="color:var(--blue)">Routine queue</span>
+    <span id="board-r-line">{{ board.r_line }}</span>
+  </div>
+  <span class="n" id="board-r-count">{{ board.r_count }}</span>
+</div>
+
+<script>
+(() => {
+  function syncBoardPartial(data) {
+    if (!data || !data.board) return;
+    const eLine = document.getElementById("board-e-line");
+    const eCount = document.getElementById("board-e-count");
+    const rLine = document.getElementById("board-r-line");
+    const rCount = document.getElementById("board-r-count");
+
+    if (eLine) eLine.textContent = data.board.e_line ?? "";
+    if (eCount) eCount.textContent = String(data.board.e_count ?? 0);
+    if (rLine) rLine.textContent = data.board.r_line ?? "";
+    if (rCount) rCount.textContent = String(data.board.r_count ?? 0);
+  }
+
+  document.addEventListener("phalanx:live", (ev) => syncBoardPartial(ev.detail));
+  if (window.__PHALANX_LIVE__) {
+    syncBoardPartial(window.__PHALANX_LIVE__);
+  }
+})();
+</script>
