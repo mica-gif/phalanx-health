@@ -192,14 +192,14 @@ def home():
 def login():
     if request.method == "POST":
         code = request.form.get("code", "").strip()
-        u = db().execute(
-            "SELECT * FROM users WHERE upper(code)=upper(?) AND deleted_at IS NULL",
-            (code,),
-        ).fetchone()
-        if u and check_password_hash(u["pw"], request.form.get("password", "")):
+        u = db().execute("SELECT * FROM users WHERE upper(code)=upper(?)", (code,)).fetchone()
+        if u and u["deleted_at"] is not None:
+            flash("This account has been deleted/deactivated. Ask an admin to restore it or register again.", "err")
+        elif u and check_password_hash(u["pw"], request.form.get("password", "")):
             session["uid"] = u["id"]
             return redirect(url_for("home"))
-        flash("Wrong SR-Code, Staff ID or password. Check them and try again.", "err")
+        else:
+            flash("Wrong SR-Code, Staff ID or password. Check them and try again.", "err")
     return render_template("auth.html")
 
 
@@ -213,20 +213,32 @@ def register():
         flash("Enter your full name and a password of at least 6 characters.", "err")
     elif not f.get("agree"):
         flash("Please agree to the Data Privacy notice.", "err")
-    elif db().execute("SELECT 1 FROM users WHERE code=?", (code,)).fetchone():
-        flash("That SR-Code is already registered.", "err")
     else:
-        try:
-            age = int(f.get("age") or 0)
-        except ValueError:
-            age = 0
-        cur = db().execute(
-            "INSERT INTO users(code,name,age,gender,role,pw) VALUES(?,?,?,?,?,?)",
-            (code, name, age, f.get("gender", "Male"), "student", generate_password_hash(pw)),
-        )
-        db().commit()
-        session["uid"] = cur.lastrowid
-        return redirect(url_for("home"))
+        existing = db().execute("SELECT id, deleted_at FROM users WHERE code=?", (code,)).fetchone()
+        if existing and existing["deleted_at"] is None:
+            flash("That SR-Code is already registered.", "err")
+        else:
+            try:
+                age = int(f.get("age") or 0)
+            except ValueError:
+                age = 0
+            pw_hash = generate_password_hash(pw)
+            gender = f.get("gender", "Male")
+            if existing:
+                db().execute(
+                    "UPDATE users SET name=?, age=?, gender=?, role='student', pw=?, deleted_at=NULL WHERE id=?",
+                    (name, age, gender, pw_hash, existing["id"]),
+                )
+                uid = existing["id"]
+            else:
+                cur = db().execute(
+                    "INSERT INTO users(code,name,age,gender,role,pw) VALUES(?,?,?,?,?,?)",
+                    (code, name, age, gender, "student", pw_hash),
+                )
+                uid = cur.lastrowid
+            db().commit()
+            session["uid"] = uid
+            return redirect(url_for("home"))
     return redirect(url_for("login"))
 
 
@@ -579,7 +591,7 @@ def book():
 @app.route("/settings", methods=["POST"])
 @login_required(["student"])
 def settings():
-    key = request.json.get("key")
+    key = request.json.get("key") if request.is_json else None
     if key in ("sms", "email"):
         db().execute(
             f"UPDATE users SET {key}=? WHERE id=?",
@@ -704,14 +716,14 @@ def ticket_action(tid, action):
 @app.route("/students/<int:uid>/delete", methods=["POST"])
 @login_required(STAFF)
 def delete_student(uid):
-    if current_user()["role"] != "admin":
-        flash("Only an admin can delete students.", "err")
+    if current_user()["role"] not in ("admin", "doctor"):
+        flash("Only an admin or doctor can delete students.", "err")
         return redirect(url_for("dashboard"))
     s = db().execute("SELECT * FROM users WHERE id=? AND role='student'", (uid,)).fetchone()
     if s:
         db().execute("UPDATE users SET deleted_at=? WHERE id=?", (ts(), uid))
         db().execute("UPDATE tickets SET removed=1 WHERE user_id=?", (uid,))
-        log("ADMIN", f"Deleted student {s['code']} (hidden for {HIDE_DAYS} days)", "user", uid)
+        log(who(current_user()), f"Deleted student {s['code']} (hidden for {HIDE_DAYS} days)", "user", uid)
         db().commit()
         flash(f"Deleted {s['code']}.", "ok")
     else:
@@ -727,12 +739,13 @@ def restore(lid):
         table = {
             "ticket": "UPDATE tickets SET removed=0 WHERE id=?",
             "user": "UPDATE users SET deleted_at=NULL WHERE id=?",
-        }[row["undo_type"]]
-        db().execute(table, (row["undo_id"],))
-        db().execute("UPDATE log SET undone=1 WHERE id=?", (lid,))
-        log("ADMIN", "Restored: " + row["action"])
-        db().commit()
-        flash("Restored.", "ok")
+        }.get(row["undo_type"])
+        if table:
+            db().execute(table, (row["undo_id"],))
+            db().execute("UPDATE log SET undone=1 WHERE id=?", (lid,))
+            log("ADMIN", "Restored: " + row["action"])
+            db().commit()
+            flash("Restored.", "ok")
     return redirect(url_for("reports"))
 
 
@@ -805,6 +818,7 @@ def record(uid):
         s=s,
         t=t,
         kw=suggest(t["complaint"]) if t else None,
+        EMERGENCY_WORDS=EMERGENCY_WORDS,
         visits=visits,
         activity=activity,
         meds=meds,
