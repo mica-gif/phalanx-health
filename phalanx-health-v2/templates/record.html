@@ -15,12 +15,12 @@
 <section class="card"><span class="cap" style="color:var(--ink)">Queue controls</span>
   <div class="qc">
     {% if t %}
-    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='call') }}"><button class="out fill" type="submit">Call</button></form>
-    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='hold') }}"><button class="out" type="submit">Hold</button></form>
-    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='skip') }}"><button class="out" type="submit">Skip</button></form>
-    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='recall') }}"><button class="out" type="submit">Recall</button></form>
-    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='transfer') }}"><button class="out" type="submit">Transfer</button></form>
-    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='noshow') }}"><button class="out red" type="submit">Mark no-show · <span id="noshow-timer">02:00</span></button></form>
+    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='call') }}"><button class="out fill">Call</button></form>
+    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='hold') }}"><button class="out">Hold</button></form>
+    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='skip') }}"><button class="out">Skip</button></form>
+    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='recall') }}"><button class="out">Recall</button></form>
+    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='transfer') }}"><button class="out">Transfer</button></form>
+    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='noshow') }}"><button class="out red">Mark no-show · <span id="noshow-timer">02:00</span></button></form>
     {% else %}<span class="muted small">This student has no active ticket in the queue.</span>{% endif %}
   </div></section>
 <div class="grid2">
@@ -48,18 +48,4 @@
     {% for a in activity %}<div class="logline">{{ a.action }} · {{ a.ts[11:16] }}</div>{% endfor %}
   </section>
 </div>
-<script>
-(() => {
-  const el = document.getElementById("noshow-timer");
-  if (!el) return;
-  let sec = 120;
-  setInterval(() => {
-    if (sec <= 0) return;
-    sec -= 1;
-    const m = String(Math.floor(sec / 60)).padStart(2, "0");
-    const s = String(sec % 60).padStart(2, "0");
-    el.textContent = `${m}:${s}`;
-  }, 1000);
-})();
-</script>
 {% endblock %}
