@@ -47,5 +47,37 @@
 </main>
 <footer class="footer">PHALANX HEALTH • CpE 411 Data Structures and Algorithms • Batangas State University Alangilan</footer>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
+{% if user %}
+<script>
+(() => {
+  const applyLiveState = (data) => {
+    window.__PHALANX_LIVE__ = data;
+    document.dispatchEvent(new CustomEvent("phalanx:live", { detail: data }));
+  };
+
+  if (typeof EventSource !== "undefined") {
+    const es = new EventSource("{{ url_for('stream') }}");
+    es.addEventListener("queue_update", (ev) => {
+      try {
+        applyLiveState(JSON.parse(ev.data));
+      } catch (e) {}
+    });
+    es.onerror = () => {
+      fetch("{{ url_for('api_live') }}", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && applyLiveState(d))
+        .catch(() => {});
+    };
+  } else {
+    setInterval(() => {
+      fetch("{{ url_for('api_live') }}", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && applyLiveState(d))
+        .catch(() => {});
+    }, 2000);
+  }
+})();
+</script>
+{% endif %}
 </body>
 </html>
