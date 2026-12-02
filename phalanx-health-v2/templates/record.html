@@ -5,24 +5,26 @@
   <div class="who"><span class="avatar">{{ s.name[0]|upper }}</span>
     <div><h1>{{ s.name }}</h1><div class="muted small">{{ s.code }} · {{ s.age }} · {{ s.gender }}</div>
     <div class="tags"><span class="pill blue sm">Blood: {{ s.blood or '—' }}</span><span class="pill red sm">Allergies: {{ s.allergies or '—' }}</span><span class="pill green sm">Contact: {{ s.contact or '—' }}</span></div></div></div>
-  {% if t %}<div class="suggest">
-    <b>Suggested priority: {{ 'Emergency' if kw else 'Routine' }}</b>
-    <small>{% if kw %}Keyword found: “{{ kw }}”. Staff confirms.{% else %}No emergency keyword found. Staff confirms.{% endif %}</small>
-    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='accept' if kw else 'override') }}"><button class="out">Accept</button></form>
-    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='override' if kw else 'accept') }}"><button class="out">Override</button></form>
-  </div>{% endif %}
+  <div class="suggest" id="record-suggest-box" style="{{ '' if t else 'display:none;' }}">
+    <b id="record-suggest-title">Suggested priority: {{ 'Emergency' if kw else 'Routine' }}</b>
+    <small id="record-suggest-sub">{% if kw %}Keyword found: “{{ kw }}”. Staff confirms.{% else %}No emergency keyword found. Staff confirms.{% endif %}</small>
+    <form id="record-accept-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='accept' if kw else 'override') if t else '#' }}"><button class="out">Accept</button></form>
+    <form id="record-override-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='override' if kw else 'accept') if t else '#' }}"><button class="out">Override</button></form>
+  </div>
 </section>
 <section class="card"><span class="cap" style="color:var(--ink)">Queue controls</span>
-  <div class="qc">
-    {% if t %}
-    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='call') }}"><button class="out fill">Call</button></form>
-    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='hold') }}"><button class="out">Hold</button></form>
-    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='skip') }}"><button class="out">Skip</button></form>
-    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='recall') }}"><button class="out">Recall</button></form>
-    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='transfer') }}"><button class="out">Transfer</button></form>
-    <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='noshow') }}"><button class="out red">Mark no-show · <span id="noshow-timer">02:00</span></button></form>
-    {% else %}<span class="muted small">This student has no active ticket in the queue.</span>{% endif %}
-  </div></section>
+  <div class="qc" id="record-qc-active" style="{{ '' if t else 'display:none;' }}">
+    <form id="qc-call-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='call') if t else '#' }}"><button class="out fill">Call</button></form>
+    <form id="qc-hold-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='hold') if t else '#' }}"><button class="out">Hold</button></form>
+    <form id="qc-skip-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='skip') if t else '#' }}"><button class="out">Skip</button></form>
+    <form id="qc-recall-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='recall') if t else '#' }}"><button class="out">Recall</button></form>
+    <form id="qc-transfer-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='transfer') if t else '#' }}"><button class="out">Transfer</button></form>
+    <form id="qc-noshow-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='noshow') if t else '#' }}"><button class="out red">Mark no-show · <span id="noshow-timer">02:00</span></button></form>
+  </div>
+  <div class="qc" id="record-qc-empty" style="{{ 'display:none;' if t else '' }}">
+    <span class="muted small">This student has no active ticket in the queue.</span>
+  </div>
+</section>
 <div class="grid2">
   <form class="card" method="post"><h2>Consultation</h2>
     {% if readonly %}<p class="muted small">Nurse access: vitals only.</p>{% endif %}
@@ -44,8 +46,103 @@
       <small>{{ v.rx or 'No prescription' }}{% if v.followup %} · {{ 'follow-up done' if v.followup == 'done' else 'follow-up ' + v.followup }}{% endif %}</small></div>
       {% else %}<div class="muted">No visits yet.</div>{% endfor %}</div>
     <span class="cap" style="color:var(--ink)">Activity log</span>
-    <div class="logline">{{ user.name.split(',')[0] }} opened this record · {{ opened[11:16] }}</div>
-    {% for a in activity %}<div class="logline">{{ a.action }} · {{ a.ts[11:16] }}</div>{% endfor %}
+    <div id="record-activity-list">
+      <div class="logline">{{ user.name.split(',')[0] }} opened this record · {{ opened[11:16] }}</div>
+      {% for a in activity %}<div class="logline">{{ a.action }} · {{ a.ts[11:16] }}</div>{% endfor %}
+    </div>
   </section>
 </div>
+
+<script>
+(() => {
+  const studentId = {{ s.id }};
+  const studentCode = {{ s.code|tojson }};
+  const emergencyWords = {{ EMERGENCY_WORDS|tojson }};
+
+  const suggestBox = document.getElementById("record-suggest-box");
+  const suggestTitle = document.getElementById("record-suggest-title");
+  const suggestSub = document.getElementById("record-suggest-sub");
+  const acceptForm = document.getElementById("record-accept-form");
+  const overrideForm = document.getElementById("record-override-form");
+
+  const qcActive = document.getElementById("record-qc-active");
+  const qcEmpty = document.getElementById("record-qc-empty");
+  const activityList = document.getElementById("record-activity-list");
+
+  const actionForms = {
+    call: document.getElementById("qc-call-form"),
+    hold: document.getElementById("qc-hold-form"),
+    skip: document.getElementById("qc-skip-form"),
+    recall: document.getElementById("qc-recall-form"),
+    transfer: document.getElementById("qc-transfer-form"),
+    noshow: document.getElementById("qc-noshow-form"),
+  };
+
+  function findEmergencyKeyword(complaint) {
+    const lower = String(complaint || "").toLowerCase();
+    return emergencyWords.find((w) => lower.includes(w)) || null;
+  }
+
+  function esc(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function renderRecordLive(data) {
+    if (!data) return;
+    const activeList = (data.admin && data.admin.active_tickets) || data.queue || [];
+    const ticket = activeList.find((item) => Number(item.user_id) === Number(studentId)) || null;
+
+    if (ticket) {
+      if (qcActive) qcActive.style.display = "";
+      if (qcEmpty) qcEmpty.style.display = "none";
+
+      Object.entries(actionForms).forEach(([act, form]) => {
+        if (form) form.action = `/q/${ticket.id}/${act}`;
+      });
+
+      const kw = findEmergencyKeyword(ticket.complaint);
+      if (suggestBox) suggestBox.style.display = "";
+      if (suggestTitle) {
+        suggestTitle.textContent = `Suggested priority: ${kw ? "Emergency" : "Routine"}`;
+      }
+      if (suggestSub) {
+        suggestSub.textContent = kw
+          ? `Keyword found: “${kw}”. Staff confirms.`
+          : "No emergency keyword found. Staff confirms.";
+      }
+      if (acceptForm) {
+        acceptForm.action = `/q/${ticket.id}/${kw ? "accept" : "override"}`;
+      }
+      if (overrideForm) {
+        overrideForm.action = `/q/${ticket.id}/${kw ? "override" : "accept"}`;
+      }
+    } else {
+      if (qcActive) qcActive.style.display = "none";
+      if (qcEmpty) qcEmpty.style.display = "";
+      if (suggestBox) suggestBox.style.display = "none";
+    }
+
+    if (activityList && data.admin && Array.isArray(data.admin.recent_logs)) {
+      const matched = data.admin.recent_logs
+        .filter((entry) => String(entry.action || "").includes(studentCode))
+        .slice(0, 5);
+      const baseLine = activityList.firstElementChild ? activityList.firstElementChild.outerHTML : "";
+      const logLines = matched.map((entry) => {
+        const hhmm = String(entry.ts || "").slice(11, 16);
+        return `<div class="logline">${esc(entry.action)} · ${esc(hhmm)}</div>`;
+      }).join("");
+      activityList.innerHTML = baseLine + logLines;
+    }
+  }
+
+  document.addEventListener("phalanx:live", (ev) => renderRecordLive(ev.detail));
+  if (window.__PHALANX_LIVE__) {
+    renderRecordLive(window.__PHALANX_LIVE__);
+  }
+})();
+</script>
 {% endblock %}
