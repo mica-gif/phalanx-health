@@ -5,34 +5,29 @@
   <div class="who"><span class="avatar">{{ s.name[0]|upper }}</span>
     <div><h1>{{ s.name }}</h1><div class="muted small">{{ s.code }} · {{ s.age }} · {{ s.gender }}</div>
     <div class="tags"><span class="pill blue sm">Blood: {{ s.blood or '—' }}</span><span class="pill red sm">Allergies: {{ s.allergies or '—' }}</span><span class="pill green sm">Contact: {{ s.contact or '—' }}</span></div></div></div>
+  {% if user.role != 'STUDENT' %}
   <div class="suggest" id="record-suggest-box" style="{{ '' if t else 'display:none;' }}">
     <b id="record-suggest-title">Suggested priority: {{ 'Emergency' if kw else 'Routine' }}</b>
     <small id="record-suggest-sub">{% if kw %}Keyword found: “{{ kw }}”. Staff confirms.{% else %}No emergency keyword found. Staff confirms.{% endif %}</small>
     <form id="record-accept-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='accept' if kw else 'override') if t else '#' }}"><button class="out" type="submit">Accept</button></form>
     <form id="record-override-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='override' if kw else 'accept') if t else '#' }}"><button class="out" type="submit">Override</button></form>
   </div>
+  {% endif %}
 </section>
 
 <section class="card"><span class="cap" style="color:var(--ink)">Queue controls</span>
-  <div class="qc" id="record-qc-active">
-    <form id="qc-call-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='call') if t else '#' }}">
-      <button class="out fill" type="submit" {% if not t %}disabled{% endif %}>Call</button>
-    </form>
-    <form id="qc-hold-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='hold') if t else '#' }}">
-      <button class="out" type="submit" {% if not t %}disabled{% endif %}>Hold</button>
-    </form>
-    <form id="qc-skip-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='skip') if t else '#' }}">
-      <button class="out" type="submit" {% if not t %}disabled{% endif %}>Skip</button>
-    </form>
-    <form id="qc-recall-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='recall') if t else '#' }}">
-      <button class="out" type="submit" {% if not t %}disabled{% endif %}>Recall</button>
-    </form>
-    <form id="qc-transfer-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='transfer') if t else '#' }}">
-      <button class="out" type="submit" {% if not t %}disabled{% endif %}>Transfer</button>
-    </form>
-    <form id="qc-noshow-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='noshow') if t else '#' }}">
-      <button class="out red" type="submit" {% if not t %}disabled{% endif %}>Mark no-show · <span id="noshow-timer">02:00</span></button>
-    </form>
+  <div class="qc" id="record-qc-active" style="{{ '' if t else 'display:none;' }}">
+    {% if user.role == 'STUDENT' %}
+      <span class="pill blue sm" id="record-ticket-status">Status: {{ t.status|capitalize if t else 'Waiting' }}</span>
+      <span class="muted small" id="record-noshow-readonly">No-show countdown: <strong id="noshow-timer">02:00</strong></span>
+    {% else %}
+      <form id="qc-call-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='call') if t else '#' }}"><button class="out fill" type="submit" {% if not t %}disabled{% endif %}>Call</button></form>
+      <form id="qc-hold-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='hold') if t else '#' }}"><button class="out" type="submit" {% if not t %}disabled{% endif %}>Hold</button></form>
+      <form id="qc-skip-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='skip') if t else '#' }}"><button class="out" type="submit" {% if not t %}disabled{% endif %}>Skip</button></form>
+      <form id="qc-recall-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='recall') if t else '#' }}"><button class="out" type="submit" {% if not t %}disabled{% endif %}>Recall</button></form>
+      <form id="qc-transfer-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='transfer') if t else '#' }}"><button class="out" type="submit" {% if not t %}disabled{% endif %}>Transfer</button></form>
+      <form id="qc-noshow-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='noshow') if t else '#' }}"><button class="out red" type="submit" {% if not t %}disabled{% endif %}>Mark no-show · <span id="noshow-timer">02:00</span></button></form>
+    {% endif %}
   </div>
   <div class="muted small" id="record-qc-note" style="margin-top:8px;{% if t %}display:none;{% endif %}">
     This student has no active ticket in the queue.
@@ -42,18 +37,20 @@
 <div class="grid2">
   <form class="card" method="post"><h2>Consultation</h2>
     {% if readonly %}<p class="muted small">Nurse access: vitals only.</p>{% endif %}
-    <div class="row"><div><label class="lbl">Temp (C)</label><input name="temp" placeholder="36.5"></div><div><label class="lbl">Blood pressure</label><input name="bp" placeholder="120/80"></div></div>
-    <div class="row"><div><label class="lbl">Pulse</label><input name="pulse" placeholder="72"></div><div><label class="lbl">SpO2 (%)</label><input name="spo2" placeholder="98"></div></div>
-    <label class="lbl">Diagnosis</label><input name="diagnosis" {{ 'disabled' if readonly }}>
-    <label class="lbl">Notes</label><textarea name="notes" class="notes" rows="3" {{ 'disabled' if readonly }}></textarea>
+    <div class="row"><div><label class="lbl">Temp (C)</label><input name="temp" placeholder="36.5" {{ 'disabled' if user.role == 'STUDENT' }}></div><div><label class="lbl">Blood pressure</label><input name="bp" placeholder="120/80" {{ 'disabled' if user.role == 'STUDENT' }}></div></div>
+    <div class="row"><div><label class="lbl">Pulse</label><input name="pulse" placeholder="72" {{ 'disabled' if user.role == 'STUDENT' }}></div><div><label class="lbl">SpO2 (%)</label><input name="spo2" placeholder="98" {{ 'disabled' if user.role == 'STUDENT' }}></div></div>
+    <label class="lbl">Diagnosis</label><input name="diagnosis" {{ 'disabled' if readonly or user.role == 'STUDENT' }}>
+    <label class="lbl">Notes</label><textarea name="notes" class="notes" rows="3" {{ 'disabled' if readonly or user.role == 'STUDENT' }}></textarea>
     <div class="row"><div><label class="lbl">Prescription</label>
-      <select name="rx" id="rx" {{ 'disabled' if readonly }}><option value="">No prescription</option>
+      <select name="rx" id="rx" {{ 'disabled' if readonly or user.role == 'STUDENT' }}><option value="">No prescription</option>
         {% for m in meds %}<option value="{{ m.name }}" data-low="{{ 1 if m.qty <= m.low else 0 }}">{{ m.name }}</option>{% endfor %}</select></div>
-      <div><label class="lbl">Follow-up date</label><input type="date" name="followup"></div></div>
+      <div><label class="lbl">Follow-up date</label><input type="date" name="followup" {{ 'disabled' if user.role == 'STUDENT' }}></div></div>
     <span class="pill red sm" id="lowstock" hidden style="margin:8px 0 0">Low stock</span>
+    {% if user.role != 'STUDENT' %}
     <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
       <button class="btn sm" name="action" value="save">Save record</button>
       {% if not readonly %}<button class="out" name="action" value="cert">Issue medical certificate</button>{% endif %}</div>
+    {% endif %}
   </form>
   <section class="card"><h2>Visit history</h2>
     <div class="timeline">{% for v in visits %}<div><b>{{ v.date|nicedate }} · {{ v.complaint }}</b>
@@ -71,6 +68,7 @@
 (() => {
   const studentId = {{ s.id }};
   const studentCode = {{ s.code|tojson }};
+  const userRole = {{ user.role|tojson }};
   const emergencyWords = {{ EMERGENCY_WORDS|default([])|tojson }};
 
   const suggestBox = document.getElementById("record-suggest-box");
@@ -81,6 +79,7 @@
 
   const qcActive = document.getElementById("record-qc-active");
   const qcNote = document.getElementById("record-qc-note");
+  const statusPill = document.getElementById("record-ticket-status");
   const timerEl = document.getElementById("noshow-timer");
   const activityList = document.getElementById("record-activity-list");
 
@@ -95,6 +94,7 @@
 
   let remainingSec = 120;
   let activeTicketId = {{ t.id if t else 'null' }};
+  let activeTicketStatus = {{ (t.status|tojson) if t else 'null' }};
 
   function formatTimer(sec) {
     const val = Math.max(0, sec);
@@ -129,49 +129,92 @@
     qcActive.querySelectorAll("button").forEach((b) => { b.disabled = flag; });
   }
 
+  function extractTicket(data) {
+    if (!data) return null;
+    const pools = [
+      data.admin && data.admin.active_tickets,
+      data.queue,
+      data.waiting,
+      data.called,
+      data.hold,
+      data.tickets,
+      data.my_ticket ? [data.my_ticket] : null,
+      data.ticket ? [data.ticket] : null,
+    ];
+    for (const list of pools) {
+      if (!Array.isArray(list)) continue;
+      const found = list.find((item) => {
+        if (!item) return false;
+        if (item.user_id !== undefined && Number(item.user_id) === Number(studentId)) return true;
+        if (item.student_id !== undefined && Number(item.student_id) === Number(studentId)) return true;
+        if (item.code && String(item.code) === String(studentCode)) return true;
+        return false;
+      });
+      if (found) return found;
+    }
+    return null;
+  }
+
   function renderRecordLive(data) {
     if (!data) return;
-    const activeList = (data.admin && data.admin.active_tickets) || data.queue || [];
-    const ticket = activeList.find((item) => Number(item.user_id) === Number(studentId)) || null;
+    const ticket = extractTicket(data);
 
     if (ticket) {
       if (activeTicketId !== ticket.id) {
         activeTicketId = ticket.id;
-        remainingSec = 120;
+        remainingSec = Number.isFinite(Number(ticket.remaining_sec)) ? Number(ticket.remaining_sec) : 120;
         if (timerEl) timerEl.textContent = formatTimer(remainingSec);
       }
-      setDisabled(false);
+      if (ticket.status && ticket.status !== activeTicketStatus) {
+        activeTicketStatus = ticket.status;
+      }
+      if (statusPill && ticket.status) {
+        const label = String(ticket.status);
+        statusPill.textContent = `Status: ${label.charAt(0).toUpperCase() + label.slice(1)}`;
+      }
+      if (qcActive) qcActive.style.display = "";
       if (qcNote) qcNote.style.display = "none";
 
-      Object.entries(actionForms).forEach(([act, form]) => {
-        if (form) form.action = `/q/${ticket.id}/${act}`;
-      });
+      if (userRole !== "STUDENT") {
+        setDisabled(false);
+        Object.entries(actionForms).forEach(([act, form]) => {
+          if (form) form.action = `/q/${ticket.id}/${act}`;
+        });
 
-      const kw = findEmergencyKeyword(ticket.complaint);
-      if (suggestBox) suggestBox.style.display = "";
-      if (suggestTitle) {
-        suggestTitle.textContent = `Suggested priority: ${kw ? "Emergency" : "Routine"}`;
-      }
-      if (suggestSub) {
-        suggestSub.textContent = kw
-          ? `Keyword found: “${kw}”. Staff confirms.`
-          : "No emergency keyword found. Staff confirms.";
-      }
-      if (acceptForm) {
-        acceptForm.action = `/q/${ticket.id}/${kw ? "accept" : "override"}`;
-      }
-      if (overrideForm) {
-        overrideForm.action = `/q/${ticket.id}/${kw ? "override" : "accept"}`;
+        const kw = findEmergencyKeyword(ticket.complaint);
+        if (suggestBox) suggestBox.style.display = "";
+        if (suggestTitle) {
+          suggestTitle.textContent = `Suggested priority: ${kw ? "Emergency" : "Routine"}`;
+        }
+        if (suggestSub) {
+          suggestSub.textContent = kw
+            ? `Keyword found: “${kw}”. Staff confirms.`
+            : "No emergency keyword found. Staff confirms.";
+        }
+        if (acceptForm) {
+          acceptForm.action = `/q/${ticket.id}/${kw ? "accept" : "override"}`;
+        }
+        if (overrideForm) {
+          overrideForm.action = `/q/${ticket.id}/${kw ? "override" : "accept"}`;
+        }
       }
     } else {
       activeTicketId = null;
-      setDisabled(true);
+      activeTicketStatus = null;
+      if (userRole !== "STUDENT") {
+        setDisabled(true);
+        if (suggestBox) suggestBox.style.display = "none";
+      }
+      if (qcActive) qcActive.style.display = "none";
       if (qcNote) qcNote.style.display = "";
-      if (suggestBox) suggestBox.style.display = "none";
     }
 
-    if (activityList && data.admin && Array.isArray(data.admin.recent_logs)) {
-      const matched = data.admin.recent_logs
+    const logs = (data.admin && Array.isArray(data.admin.recent_logs))
+      ? data.admin.recent_logs
+      : (Array.isArray(data.recent_logs) ? data.recent_logs : null);
+
+    if (activityList && logs) {
+      const matched = logs
         .filter((entry) => String(entry.action || "").includes(studentCode))
         .slice(0, 5);
       const baseLine = activityList.firstElementChild ? activityList.firstElementChild.outerHTML : "";
