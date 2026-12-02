@@ -7,9 +7,28 @@
     <p>Describe how you feel and join the queue. Emergencies are always called first, and your details stay confidential.</p>
   </div>
   <div class="stat-pill" style="text-align:right">
-    <strong id="checkin-est-wait" style="font-size:1.5rem">~0 min wait</strong>
+    <strong id="checkin-est-wait" style="font-size:1.5rem">~{{ est if est is defined else 0 }} min wait</strong>
   </div>
 </section>
+
+<div id="active-ticket-banner" class="card" style="margin-bottom:16px;display:{{ 'flex' if st else 'none' }};align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+  <div>
+    <span class="pill {{ 'red' if (st and st.t.kind == 'emergency') else 'blue' }} sm" id="active-ticket-badge">
+      {{ ('E' if st.t.kind == 'emergency' else 'R') ~ '-' ~ ('%03d'|format(st.t.id)) if st else 'Active Ticket' }}
+    </span>
+    <strong id="active-ticket-status" style="margin-left:8px">
+      {{ (st.t.status|capitalize) if st else 'Waiting' }}
+    </strong>
+    <span class="muted small" id="active-ticket-detail" style="margin-left:8px">
+      {% if st %}
+        · {{ st.ahead }} ahead · ~{{ st.eta }} min wait
+      {% endif %}
+    </span>
+  </div>
+  <form method="post" action="{{ url_for('leave') }}" style="margin:0">
+    <button type="submit" class="out red sm" id="cancel-queue-btn">Cancel queue</button>
+  </form>
+</div>
 
 <div class="grid2">
   <form class="card clinic-checkin" method="post" action="{{ url_for('checkin') if 'checkin' in view_functions|default({}) else '/checkin' }}">
@@ -126,7 +145,12 @@
     });
   }
 
-  // 2. Live Calling Board synchronization
+  // 2. Active ticket banner + Live Calling Board synchronization
+  const bannerEl = document.getElementById("active-ticket-banner");
+  const badgeEl = document.getElementById("active-ticket-badge");
+  const statusEl = document.getElementById("active-ticket-status");
+  const detailEl = document.getElementById("active-ticket-detail");
+
   const emCountEl = document.getElementById("board-emergency-count");
   const emSubEl = document.getElementById("board-emergency-sub");
   const rtCountEl = document.getElementById("board-routine-count");
@@ -171,9 +195,33 @@
             : (rtCount > 0 ? `${rtCount} waiting in routine` : "No one waiting"));
     }
 
-    if (waitEl) {
-      const mins = data.est_wait ?? ((emCount + rtCount) * 5);
-      waitEl.textContent = `~${mins} min wait`;
+    const mySt = data.my_status;
+    if (bannerEl) {
+      if (mySt && mySt.ticket) {
+        bannerEl.style.display = "flex";
+        if (badgeEl) {
+          badgeEl.textContent = mySt.ticket;
+          badgeEl.className = `pill ${String(mySt.kind || "").toLowerCase() === "emergency" ? "red" : "blue"} sm`;
+        }
+        if (statusEl) {
+          const stText = String(mySt.status || "waiting");
+          statusEl.textContent = stText.charAt(0).toUpperCase() + stText.slice(1);
+        }
+        if (detailEl) {
+          const ahead = Number(mySt.ahead || 0);
+          const eta = Number(mySt.eta_min || 0);
+          detailEl.textContent = `· ${ahead} ahead · ~${eta} min wait`;
+        }
+        if (waitEl) {
+          waitEl.textContent = `~${Number(mySt.eta_min || 0)} min wait`;
+        }
+      } else {
+        bannerEl.style.display = "none";
+        if (waitEl) {
+          const mins = data.est_wait ?? ((emCount + rtCount) * 5);
+          waitEl.textContent = `~${mins} min wait`;
+        }
+      }
     }
   }
 
