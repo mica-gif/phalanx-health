@@ -14,28 +14,16 @@
 </section>
 
 <section class="card"><span class="cap" style="color:var(--ink)">Queue controls</span>
-  <div class="qc" id="record-qc-active">
-    <form id="qc-call-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='call') if t else '#' }}">
-      <button class="out fill" type="submit" {{ 'disabled' if not t }}>Call</button>
-    </form>
-    <form id="qc-hold-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='hold') if t else '#' }}">
-      <button class="out" type="submit" {{ 'disabled' if not t }}>Hold</button>
-    </form>
-    <form id="qc-skip-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='skip') if t else '#' }}">
-      <button class="out" type="submit" {{ 'disabled' if not t }}>Skip</button>
-    </form>
-    <form id="qc-recall-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='recall') if t else '#' }}">
-      <button class="out" type="submit" {{ 'disabled' if not t }}>Recall</button>
-    </form>
-    <form id="qc-transfer-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='transfer') if t else '#' }}">
-      <button class="out" type="submit" {{ 'disabled' if not t }}>Transfer</button>
-    </form>
-    <form id="qc-noshow-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='noshow') if t else '#' }}">
-      <button class="out red" type="submit" {{ 'disabled' if not t }}>Mark no-show · <span id="noshow-timer">02:00</span></button>
-    </form>
+  <div class="qc" id="record-qc-active" style="{{ '' if t else 'display:none;' }}">
+    <form id="qc-call-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='call') if t else '#' }}"><button class="out fill" type="submit">Call</button></form>
+    <form id="qc-hold-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='hold') if t else '#' }}"><button class="out" type="submit">Hold</button></form>
+    <form id="qc-skip-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='skip') if t else '#' }}"><button class="out" type="submit">Skip</button></form>
+    <form id="qc-recall-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='recall') if t else '#' }}"><button class="out" type="submit">Recall</button></form>
+    <form id="qc-transfer-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='transfer') if t else '#' }}"><button class="out" type="submit">Transfer</button></form>
+    <form id="qc-noshow-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='noshow') if t else '#' }}"><button class="out red" type="submit">Mark no-show · <span id="noshow-timer">02:00</span></button></form>
   </div>
-  <div class="muted small" id="record-qc-note" style="margin-top:8px;{{ 'display:none;' if t else '' }}">
-    No active ticket in queue — buttons enable automatically when this student checks in.
+  <div class="muted small" id="record-qc-note" style="{{ 'display:none;' if t else '' }}">
+    No active ticket in queue for this student right now.
   </div>
 </section>
 
@@ -81,6 +69,7 @@
 
   const qcActive = document.getElementById("record-qc-active");
   const qcNote = document.getElementById("record-qc-note");
+  const timerEl = document.getElementById("noshow-timer");
   const activityList = document.getElementById("record-activity-list");
 
   const actionForms = {
@@ -91,6 +80,24 @@
     transfer: document.getElementById("qc-transfer-form"),
     noshow: document.getElementById("qc-noshow-form"),
   };
+
+  let remainingSec = 120;
+  let activeTicketId = {{ t.id if t else 'null' }};
+
+  function formatTimer(sec) {
+    const s = Math.max(0, sec);
+    const m = String(Math.floor(s / 60)).padStart(2, "0");
+    const r = String(s % 60).padStart(2, "0");
+    return `${m}:${r}`;
+  }
+
+  setInterval(() => {
+    if (!activeTicketId || !timerEl) return;
+    if (remainingSec > 0) {
+      remainingSec -= 1;
+      timerEl.textContent = formatTimer(remainingSec);
+    }
+  }, 1000);
 
   function findEmergencyKeyword(complaint) {
     const lower = String(complaint || "").toLowerCase();
@@ -105,20 +112,18 @@
       .replace(/"/g, "&quot;");
   }
 
-  function setButtonsDisabled(disabled) {
-    if (!qcActive) return;
-    qcActive.querySelectorAll("button").forEach((btn) => {
-      btn.disabled = disabled;
-    });
-  }
-
   function renderRecordLive(data) {
     if (!data) return;
     const activeList = (data.admin && data.admin.active_tickets) || data.queue || [];
     const ticket = activeList.find((item) => Number(item.user_id) === Number(studentId)) || null;
 
     if (ticket) {
-      setButtonsDisabled(false);
+      if (activeTicketId !== ticket.id) {
+        activeTicketId = ticket.id;
+        remainingSec = 120;
+        if (timerEl) timerEl.textContent = formatTimer(remainingSec);
+      }
+      if (qcActive) qcActive.style.display = "";
       if (qcNote) qcNote.style.display = "none";
 
       Object.entries(actionForms).forEach(([act, form]) => {
@@ -142,7 +147,8 @@
         overrideForm.action = `/q/${ticket.id}/${kw ? "override" : "accept"}`;
       }
     } else {
-      setButtonsDisabled(true);
+      activeTicketId = null;
+      if (qcActive) qcActive.style.display = "none";
       if (qcNote) qcNote.style.display = "";
       if (suggestBox) suggestBox.style.display = "none";
     }
