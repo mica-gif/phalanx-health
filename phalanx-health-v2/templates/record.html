@@ -16,22 +16,22 @@
 <section class="card"><span class="cap" style="color:var(--ink)">Queue controls</span>
   <div class="qc" id="record-qc-active">
     <form id="qc-call-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='call') if t else '#' }}">
-      <button class="out fill" {{ 'disabled' if not t }}>Call</button>
+      <button class="out fill" type="submit" {{ 'disabled' if not t }}>Call</button>
     </form>
     <form id="qc-hold-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='hold') if t else '#' }}">
-      <button class="out" {{ 'disabled' if not t }}>Hold</button>
+      <button class="out" type="submit" {{ 'disabled' if not t }}>Hold</button>
     </form>
     <form id="qc-skip-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='skip') if t else '#' }}">
-      <button class="out" {{ 'disabled' if not t }}>Skip</button>
+      <button class="out" type="submit" {{ 'disabled' if not t }}>Skip</button>
     </form>
     <form id="qc-recall-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='recall') if t else '#' }}">
-      <button class="out" {{ 'disabled' if not t }}>Recall</button>
+      <button class="out" type="submit" {{ 'disabled' if not t }}>Recall</button>
     </form>
     <form id="qc-transfer-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='transfer') if t else '#' }}">
-      <button class="out" {{ 'disabled' if not t }}>Transfer</button>
+      <button class="out" type="submit" {{ 'disabled' if not t }}>Transfer</button>
     </form>
     <form id="qc-noshow-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='noshow') if t else '#' }}">
-      <button class="out red" {{ 'disabled' if not t }}>Mark no-show · <span id="noshow-timer">02:00</span></button>
+      <button class="out red" type="submit" {{ 'disabled' if not t }}>Mark no-show · <span id="noshow-timer">02:00</span></button>
     </form>
   </div>
   <div class="muted small" id="record-qc-note" style="margin-top:8px;{{ 'display:none;' if t else '' }}">
