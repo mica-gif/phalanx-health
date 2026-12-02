@@ -4,7 +4,7 @@
 {% block content %}
 <section class="hero">
   <div><h1><span>Good day</span>, {{ greeting }}</h1>
-  <p>{{ e }} emergency and {{ r }} routine cases are waiting. Emergency cases are always called first.</p></div>
+  <p id="dash-hero-sub">{{ e }} emergency and {{ r }} routine cases are waiting. Emergency cases are always called first.</p></div>
   <div class="btns">
     <form method="post" action="{{ url_for('call_next', kind='emergency') }}"><button>Call Emergency</button></form>
     <form method="post" action="{{ url_for('call_next', kind='routine') }}"><button>Call Routine</button></form>
@@ -13,25 +13,27 @@
 <div class="grid3 mb">
   {% set tot = (e + r) or 1 %}
   <div class="card stat"><div class="top"><span class="ico r">{{ i.flame() }}</span><span class="cap" style="color:var(--red)">Emergency queue</span></div>
-    <div class="num">{{ e }}</div><div class="bar"><i style="width:{{ (e/tot*100)|round }}%;background:var(--red)"></i></div></div>
+    <div class="num" id="dash-e-num">{{ e }}</div><div class="bar"><i id="dash-e-bar" style="width:{{ (e/tot*100)|round }}%;background:var(--red)"></i></div></div>
   <div class="card stat"><div class="top"><span class="ico b">{{ i.clock() }}</span><span class="cap" style="color:var(--blue)">Routine queue</span></div>
-    <div class="num">{{ r }}</div><div class="bar"><i style="width:{{ (r/tot*100)|round }}%;background:var(--blue)"></i></div></div>
+    <div class="num" id="dash-r-num">{{ r }}</div><div class="bar"><i id="dash-r-bar" style="width:{{ (r/tot*100)|round }}%;background:var(--blue)"></i></div></div>
   <div class="card stat"><div class="top"><span class="ico g">{{ i.users() }}</span><span class="cap">Student directory</span></div>
     <div class="num">{{ total_students }}</div><div class="muted small">registered students</div></div>
 </div>
 <section class="card"><h2>Triage queue breakdown</h2>
-  {% for t in tickets %}
-  <div class="trow"><span class="avatar">{{ t.name[0] }}</span>
-    <div class="info-t"><b>{{ t|tno }} · {{ t.name }}</b>
-      <span class="pill sm {{ 'red' if t.kind == 'emergency' else 'blue' }}">{{ t.kind|capitalize }}</span>
-      {% if t.status != 'waiting' %}<span class="pill sm green">{{ t.status|capitalize }}</span>{% endif %}
-      <div>{{ t.complaint }}</div></div>
-    <div class="acts">
-      <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='call') }}"><button class="out">Call</button></form>
-      <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='done') }}"><button class="out">Done</button></form>
-      {% if user.role in ('doctor','admin') %}<form method="post" action="{{ url_for('ticket_action', tid=t.id, action='remove') }}"><button class="out red icon" aria-label="Remove case">{{ i.trash() }}</button></form>{% endif %}
-    </div></div>
-  {% else %}<p class="muted">No one is waiting. New check-ins will appear here.</p>{% endfor %}
+  <div id="dash-triage-list">
+    {% for t in tickets %}
+    <div class="trow"><span class="avatar">{{ t.name[0] }}</span>
+      <div class="info-t"><b>{{ t|tno }} · {{ t.name }}</b>
+        <span class="pill sm {{ 'red' if t.kind == 'emergency' else 'blue' }}">{{ t.kind|capitalize }}</span>
+        {% if t.status != 'waiting' %}<span class="pill sm green">{{ t.status|capitalize }}</span>{% endif %}
+        <div>{{ t.complaint }}</div></div>
+      <div class="acts">
+        <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='call') }}"><button class="out">Call</button></form>
+        <form method="post" action="{{ url_for('ticket_action', tid=t.id, action='done') }}"><button class="out">Done</button></form>
+        {% if user.role in ('doctor','admin') %}<form method="post" action="{{ url_for('ticket_action', tid=t.id, action='remove') }}"><button class="out red icon" aria-label="Remove case">{{ i.trash() }}</button></form>{% endif %}
+      </div></div>
+    {% else %}<p class="muted">No one is waiting. New check-ins will appear here.</p>{% endfor %}
+  </div>
   {% if undo %}<div class="toast">Case removed from the queue.
     <form method="post" action="{{ url_for('ticket_action', tid=undo, action='undo') }}"><button>Undo</button></form></div>{% endif %}
 </section>
@@ -58,4 +60,84 @@
   <p class="muted small">Compare queue structures from CpE 411.</p>
   <button class="btn" id="benchBtn" type="button">Run Benchmark</button>
   <p class="small" id="benchOut">Results: run the benchmark to see timings.</p></section>
+
+<script>
+(() => {
+  const canRemove = {{ 'true' if user.role in ('doctor', 'admin') else 'false' }};
+  const trashSvg = {{ i.trash()|tojson }};
+
+  const heroSub = document.getElementById("dash-hero-sub");
+  const eNum = document.getElementById("dash-e-num");
+  const rNum = document.getElementById("dash-r-num");
+  const eBar = document.getElementById("dash-e-bar");
+  const rBar = document.getElementById("dash-r-bar");
+  const triageList = document.getElementById("dash-triage-list");
+
+  function esc(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function renderDashboardLive(data) {
+    if (!data || !data.admin) return;
+    const adm = data.admin;
+    const e = Number(adm.waiting_emergency ?? 0);
+    const r = Number(adm.waiting_routine ?? 0);
+    const tot = e + r || 1;
+
+    if (heroSub) {
+      heroSub.textContent = `${e} emergency and ${r} routine cases are waiting. Emergency cases are always called first.`;
+    }
+    if (eNum) eNum.textContent = String(e);
+    if (rNum) rNum.textContent = String(r);
+    if (eBar) eBar.style.width = `${Math.round((e / tot) * 100)}%`;
+    if (rBar) rBar.style.width = `${Math.round((r / tot) * 100)}%`;
+
+    if (!triageList) return;
+    const items = adm.active_tickets || [];
+    if (!items.length) {
+      triageList.innerHTML = `<p class="muted">No one is waiting. New check-ins will appear here.</p>`;
+      return;
+    }
+
+    triageList.innerHTML = items.map((t) => {
+      const initial = esc((t.name || "?").charAt(0));
+      const kindCap = t.kind === "emergency" ? "Emergency" : "Routine";
+      const pillClass = t.kind === "emergency" ? "red" : "blue";
+      const statusCap = t.status ? t.status.charAt(0).toUpperCase() + t.status.slice(1) : "";
+      const statusPill = t.status && t.status !== "waiting"
+        ? `<span class="pill sm green">${esc(statusCap)}</span>`
+        : "";
+      const removeBtn = canRemove
+        ? `<form method="post" action="/q/${t.id}/remove"><button class="out red icon" aria-label="Remove case">${trashSvg}</button></form>`
+        : "";
+
+      return `
+        <div class="trow">
+          <span class="avatar">${initial}</span>
+          <div class="info-t">
+            <b>${esc(t.ticket)} · ${esc(t.name)}</b>
+            <span class="pill sm ${pillClass}">${kindCap}</span>
+            ${statusPill}
+            <div>${esc(t.complaint)}</div>
+          </div>
+          <div class="acts">
+            <form method="post" action="/q/${t.id}/call"><button class="out">Call</button></form>
+            <form method="post" action="/q/${t.id}/done"><button class="out">Done</button></form>
+            ${removeBtn}
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  document.addEventListener("phalanx:live", (ev) => renderDashboardLive(ev.detail));
+  if (window.__PHALANX_LIVE__) {
+    renderDashboardLive(window.__PHALANX_LIVE__);
+  }
+})();
+</script>
 {% endblock %}
