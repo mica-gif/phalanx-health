@@ -427,7 +427,11 @@ def checkin():
     u = current_user()
     if request.method == "POST":
         text = request.form.get("complaint", "").strip()
-        raw_prio = (request.form.get("priority") or request.form.get("urgency") or "routine").strip().lower()
+        raw_prio = (
+            request.form.get("priority")
+            or request.form.get("urgency")
+            or "routine"
+        ).strip().lower()
         kind = "emergency" if raw_prio in ("emergency", "urgent", "high", "1", "true") else "routine"
         if not text:
             flash("Describe your symptoms before joining the queue.", "err")
