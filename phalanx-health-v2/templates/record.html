@@ -1,3 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ s.name }} · Phalanx Health{% endblock %}
+{% block content %}
+<section class="card record-head">
+  <div class="who"><span class="avatar">{{ s.name[0]|upper }}</span>
+    <div><h1>{{ s.name }}</h1><div class="muted small">{{ s.code }} · {{ s.age }} · {{ s.gender }}</div>
+    <div class="tags"><span class="pill blue sm">Blood: {{ s.blood or '—' }}</span><span class="pill red sm">Allergies: {{ s.allergies or '—' }}</span><span class="pill green sm">Contact: {{ s.contact or '—' }}</span></div></div></div>
+  <div class="suggest" id="record-suggest-box" style="{{ '' if t else 'display:none;' }}">
+    <b id="record-suggest-title">Suggested priority: {{ 'Emergency' if kw else 'Routine' }}</b>
+    <small id="record-suggest-sub">{% if kw %}Keyword found: “{{ kw }}”. Staff confirms.{% else %}No emergency keyword found. Staff confirms.{% endif %}</small>
+    <form id="record-accept-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='accept' if kw else 'override') if t else '#' }}"><button class="out">Accept</button></form>
+    <form id="record-override-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='override' if kw else 'accept') if t else '#' }}"><button class="out">Override</button></form>
+  </div>
+</section>
+
 <section class="card"><span class="cap" style="color:var(--ink)">Queue controls</span>
   <div class="qc" id="record-qc-active">
     <form id="qc-call-form" method="post" action="{{ url_for('ticket_action', tid=t.id, action='call') if t else '#' }}">
@@ -23,3 +38,132 @@
     No active ticket in queue — buttons enable automatically when this student checks in.
   </div>
 </section>
+
+<div class="grid2">
+  <form class="card" method="post"><h2>Consultation</h2>
+    {% if readonly %}<p class="muted small">Nurse access: vitals only.</p>{% endif %}
+    <div class="row"><div><label class="lbl">Temp (C)</label><input name="temp" placeholder="36.5"></div><div><label class="lbl">Blood pressure</label><input name="bp" placeholder="120/80"></div></div>
+    <div class="row"><div><label class="lbl">Pulse</label><input name="pulse" placeholder="72"></div><div><label class="lbl">SpO2 (%)</label><input name="spo2" placeholder="98"></div></div>
+    <label class="lbl">Diagnosis</label><input name="diagnosis" {{ 'disabled' if readonly }}>
+    <label class="lbl">Notes</label><textarea name="notes" class="notes" rows="3" {{ 'disabled' if readonly }}></textarea>
+    <div class="row"><div><label class="lbl">Prescription</label>
+      <select name="rx" id="rx" {{ 'disabled' if readonly }}><option value="">No prescription</option>
+        {% for m in meds %}<option value="{{ m.name }}" data-low="{{ 1 if m.qty <= m.low else 0 }}">{{ m.name }}</option>{% endfor %}</select></div>
+      <div><label class="lbl">Follow-up date</label><input type="date" name="followup"></div></div>
+    <span class="pill red sm" id="lowstock" hidden style="margin:8px 0 0">Low stock</span>
+    <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+      <button class="btn sm" name="action" value="save">Save record</button>
+      {% if not readonly %}<button class="out" name="action" value="cert">Issue medical certificate</button>{% endif %}</div>
+  </form>
+  <section class="card"><h2>Visit history</h2>
+    <div class="timeline">{% for v in visits %}<div><b>{{ v.date|nicedate }} · {{ v.complaint }}</b>
+      <small>{{ v.rx or 'No prescription' }}{% if v.followup %} · {{ 'follow-up done' if v.followup == 'done' else 'follow-up ' + v.followup }}{% endif %}</small></div>
+      {% else %}<div class="muted">No visits yet.</div>{% endfor %}</div>
+    <span class="cap" style="color:var(--ink)">Activity log</span>
+    <div id="record-activity-list">
+      <div class="logline">{{ user.name.split(',')[0] }} opened this record · {{ opened[11:16] }}</div>
+      {% for a in activity %}<div class="logline">{{ a.action }} · {{ a.ts[11:16] }}</div>{% endfor %}
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const studentId = {{ s.id }};
+  const studentCode = {{ s.code|tojson }};
+  const emergencyWords = {{ EMERGENCY_WORDS|default([])|tojson }};
+
+  const suggestBox = document.getElementById("record-suggest-box");
+  const suggestTitle = document.getElementById("record-suggest-title");
+  const suggestSub = document.getElementById("record-suggest-sub");
+  const acceptForm = document.getElementById("record-accept-form");
+  const overrideForm = document.getElementById("record-override-form");
+
+  const qcActive = document.getElementById("record-qc-active");
+  const qcNote = document.getElementById("record-qc-note");
+  const activityList = document.getElementById("record-activity-list");
+
+  const actionForms = {
+    call: document.getElementById("qc-call-form"),
+    hold: document.getElementById("qc-hold-form"),
+    skip: document.getElementById("qc-skip-form"),
+    recall: document.getElementById("qc-recall-form"),
+    transfer: document.getElementById("qc-transfer-form"),
+    noshow: document.getElementById("qc-noshow-form"),
+  };
+
+  function findEmergencyKeyword(complaint) {
+    const lower = String(complaint || "").toLowerCase();
+    return emergencyWords.find((w) => lower.includes(w)) || null;
+  }
+
+  function esc(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function setButtonsDisabled(disabled) {
+    if (!qcActive) return;
+    qcActive.querySelectorAll("button").forEach((btn) => {
+      btn.disabled = disabled;
+    });
+  }
+
+  function renderRecordLive(data) {
+    if (!data) return;
+    const activeList = (data.admin && data.admin.active_tickets) || data.queue || [];
+    const ticket = activeList.find((item) => Number(item.user_id) === Number(studentId)) || null;
+
+    if (ticket) {
+      setButtonsDisabled(false);
+      if (qcNote) qcNote.style.display = "none";
+
+      Object.entries(actionForms).forEach(([act, form]) => {
+        if (form) form.action = `/q/${ticket.id}/${act}`;
+      });
+
+      const kw = findEmergencyKeyword(ticket.complaint);
+      if (suggestBox) suggestBox.style.display = "";
+      if (suggestTitle) {
+        suggestTitle.textContent = `Suggested priority: ${kw ? "Emergency" : "Routine"}`;
+      }
+      if (suggestSub) {
+        suggestSub.textContent = kw
+          ? `Keyword found: “${kw}”. Staff confirms.`
+          : "No emergency keyword found. Staff confirms.";
+      }
+      if (acceptForm) {
+        acceptForm.action = `/q/${ticket.id}/${kw ? "accept" : "override"}`;
+      }
+      if (overrideForm) {
+        overrideForm.action = `/q/${ticket.id}/${kw ? "override" : "accept"}`;
+      }
+    } else {
+      setButtonsDisabled(true);
+      if (qcNote) qcNote.style.display = "";
+      if (suggestBox) suggestBox.style.display = "none";
+    }
+
+    if (activityList && data.admin && Array.isArray(data.admin.recent_logs)) {
+      const matched = data.admin.recent_logs
+        .filter((entry) => String(entry.action || "").includes(studentCode))
+        .slice(0, 5);
+      const baseLine = activityList.firstElementChild ? activityList.firstElementChild.outerHTML : "";
+      const logLines = matched.map((entry) => {
+        const hhmm = String(entry.ts || "").slice(11, 16);
+        return `<div class="logline">${esc(entry.action)} · ${esc(hhmm)}</div>`;
+      }).join("");
+      activityList.innerHTML = baseLine + logLines;
+    }
+  }
+
+  document.addEventListener("phalanx:live", (ev) => renderRecordLive(ev.detail));
+  if (window.__PHALANX_LIVE__) {
+    renderRecordLive(window.__PHALANX_LIVE__);
+  }
+})();
+</script>
+{% endblock %}
